@@ -20,3 +20,16 @@ class CarListViewByColor(APIView):
         cars = Car.objects.filter(color__iexact=english_color)
         serializer = CarSerializer(cars, many=True)
         return Response(serializer.data)
+    
+
+
+class HeavyVehiclesOnNarrowRoadsView(APIView):
+    def get(self, request):
+        
+        heavy_cars = Car.objects.filter(
+            car_type=Car.CarType.HEAVY,
+            traffic_logs__road__width__lt=20
+        ).distinct()
+
+        serializer = CarSerializer(heavy_cars, many=True)
+        return Response(serializer.data)
