@@ -1,7 +1,11 @@
 from rest_framework.views import APIView
 from rest_framework.response import Response
-from .models import Car
+from .models import Car,TrafficLog,TollStation
 from .serializers import CarSerializer
+from .utils import haversine
+import re
+from datetime import  timedelta
+from django.utils.dateparse import parse_datetime
 
 class CarListViewByColor(APIView):
     def get(self, request, color):
@@ -21,11 +25,10 @@ class CarListViewByColor(APIView):
         serializer = CarSerializer(cars, many=True)
         return Response(serializer.data)
     
-
-
+    
 class HeavyVehiclesOnNarrowRoadsView(APIView):
     def get(self, request):
-        
+
         heavy_cars = Car.objects.filter(
             car_type=Car.CarType.HEAVY,
             traffic_logs__road__width__lt=20
@@ -33,3 +36,58 @@ class HeavyVehiclesOnNarrowRoadsView(APIView):
 
         serializer = CarSerializer(heavy_cars, many=True)
         return Response(serializer.data)
+    
+class TollCalculationView(APIView):
+    def get(self, request):
+
+        car_id = request.query_params.get('car_id')
+        start_date_str = request.query_params.get('start_date')
+        end_date_str = request.query_params.get('end_date')
+
+        if not all([car_id, start_date_str, end_date_str]):
+            return Response({"error": "پارامترهای car_id, start_date و end_date الزامی هستند."}, status=400)
+
+        try:
+            car = Car.objects.get(plate_number=str(car_id))
+            start_date = parse_datetime(start_date_str + "T00:00:00Z")
+            end_date = parse_datetime(end_date_str + "T23:59:59Z")
+        except Car.DoesNotExist:
+            return Response({"error": "خودرو با این شناسه یافت نشد."}, status=404)
+        except (ValueError, TypeError):
+            return Response({"error": "فرمت تاریخ نامعتبر است. از فرمت YYYY-MM-DD استفاده کنید."}, status=400)
+
+        traffic_logs = TrafficLog.objects.filter(
+            car=car,
+            timestamp__range=(start_date, end_date)
+        ).order_by('timestamp')
+
+        toll_stations = TollStation.objects.all()
+
+        total_toll = 0
+        passed_stations = {} 
+
+        for log in traffic_logs:
+            match = re.search(r'POINT \((\S+) (\S+)\)', log.road.geom)
+            if not match:
+                continue
+            log_lon, log_lat = map(float, match.groups())
+            
+            for station in toll_stations:
+                distance = haversine(log_lat, log_lon, station.location_lat, station.location_lon)
+                
+                if distance < 500:
+                    last_pass_time = passed_stations.get(station.id)
+                    
+                    if not last_pass_time or (log.timestamp - last_pass_time) > timedelta(hours=1):
+                        total_toll += station.toll_per_cross
+                        passed_stations[station.id] = log.timestamp
+                        break
+
+        response_data = {
+            'owner_name': car.owner.name,
+            'plate_number': car.plate_number,
+            'total_toll_paid': total_toll,
+            'start_date': start_date_str,
+            'end_date': end_date_str,
+        }
+        return Response(response_data)
