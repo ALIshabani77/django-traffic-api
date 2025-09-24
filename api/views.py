@@ -105,3 +105,7 @@ class TollCalculationView(APIView):
 class OwnerListCreateView(generics.ListCreateAPIView):
     queryset = Owner.objects.all()
     serializer_class = OwnerSerializer
+
+class CarListCreateView(generics.ListCreateAPIView):
+    queryset = Car.objects.all()
+    serializer_class = CarSerializer
