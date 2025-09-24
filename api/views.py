@@ -160,3 +160,59 @@ class LightCarsNearTollStation1View(APIView):
 
         serializer = CarSerializer(nearby_cars, many=True)
         return Response(serializer.data)
+
+
+
+class OwnersByViolationView(APIView):
+    def get(self, request):
+       
+        all_owners = Owner.objects.all()
+        toll_stations = TollStation.objects.all()
+        
+        owner_tolls = [] 
+
+        for owner in all_owners:
+            total_toll_for_owner = 0
+            
+            for car in owner.cars.all():
+                traffic_logs = car.traffic_logs.select_related('road').order_by('timestamp')
+                passed_stations = {} 
+
+                for log in traffic_logs:
+                    match = re.search(r'(\d+\.\d+)\s(\d+\.\d+)', log.road.geom)
+                    if not match:
+                        continue
+                    log_lon, log_lat = map(float, match.groups())
+                    
+                    for station in toll_stations:
+                        distance = haversine(log_lat, log_lon, station.location_lat, station.location_lon)
+                        
+                        if distance < 500:
+                            last_pass_time = passed_stations.get(station.id)
+                            
+                            if not last_pass_time or (log.timestamp - last_pass_time) > timedelta(hours=1):
+                                total_toll_for_owner += station.toll_per_cross
+                                if car.car_type == Car.CarType.HEAVY and car.loadable_weight:
+                                    weight_toll = car.loadable_weight * 300
+                                    total_toll_for_owner += weight_toll
+                                
+                                passed_stations[station.id] = log.timestamp
+                                break
+            
+            if total_toll_for_owner > 0:
+                owner_tolls.append({
+                    'owner_info': owner,
+                    'total_toll': total_toll_for_owner
+                })
+
+        sorted_owners = sorted(owner_tolls, key=lambda x: x['total_toll'], reverse=True)
+        
+        response_data = []
+        for item in sorted_owners:
+            response_data.append({
+                'name': item['owner_info'].name,
+                'national_id': item['owner_info'].national_id,
+                'total_violation_amount': item['total_toll'] 
+            })
+
+        return Response(response_data)
