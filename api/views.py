@@ -109,3 +109,13 @@ class OwnerListCreateView(generics.ListCreateAPIView):
 class CarListCreateView(generics.ListCreateAPIView):
     queryset = Car.objects.all()
     serializer_class = CarSerializer
+
+
+
+class CarsByOwnerAgeView(generics.ListAPIView):
+    
+    serializer_class = CarSerializer 
+
+    def get_queryset(self):
+        
+        return Car.objects.filter(owner__age__gt=70)
