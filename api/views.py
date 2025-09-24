@@ -1,11 +1,12 @@
 from rest_framework.views import APIView
 from rest_framework.response import Response
-from .models import Car,TrafficLog,TollStation
-from .serializers import CarSerializer
+from .models import Owner,Car,TrafficLog,TollStation
+from .serializers import CarSerializer,OwnerSerializer
 from .utils import haversine
 import re
 from datetime import  timedelta
 from django.utils.dateparse import parse_datetime
+from rest_framework import generics
 
 class CarListViewByColor(APIView):
     def get(self, request, color):
@@ -98,3 +99,9 @@ class TollCalculationView(APIView):
             'end_date': end_date_str,
         }
         return Response(response_data)
+    
+    
+
+class OwnerListCreateView(generics.ListCreateAPIView):
+    queryset = Owner.objects.all()
+    serializer_class = OwnerSerializer
