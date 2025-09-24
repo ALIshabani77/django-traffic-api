@@ -119,3 +119,44 @@ class CarsByOwnerAgeView(generics.ListAPIView):
     def get_queryset(self):
         
         return Car.objects.filter(owner__age__gt=70)
+
+
+class LightCarsNearTollStation1View(APIView):
+    def get(self, request):
+        try:
+
+            target_station = TollStation.objects.get(name="عوراضی 1")
+
+        except TollStation.DoesNotExist:
+            
+            return Response({"error": "ایستگاه 'عوراضی 1' یافت نشد."}, status=404)
+        
+    
+        light_cars = Car.objects.filter(car_type=Car.CarType.LIGHT)
+        
+        nearby_cars = [] 
+
+        for car in light_cars:
+
+            last_log = car.traffic_logs.order_by('-timestamp').first()
+            
+            if not last_log:
+
+                continue 
+
+            match = re.search(r'(\d+\.\d+)\s(\d+\.\d+)', last_log.road.geom)
+            if not match:
+                continue
+
+            log_lon, log_lat = map(float, match.groups())
+
+            distance = haversine(
+                log_lat, log_lon, 
+                target_station.location_lat, target_station.location_lon
+            )
+
+            if distance < 600:
+                nearby_cars.append(car)
+
+        serializer = CarSerializer(nearby_cars, many=True)
+        return Response(serializer.data)
