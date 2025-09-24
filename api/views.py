@@ -25,7 +25,7 @@ class CarListViewByColor(APIView):
         serializer = CarSerializer(cars, many=True)
         return Response(serializer.data)
     
-    
+
 class HeavyVehiclesOnNarrowRoadsView(APIView):
     def get(self, request):
 
@@ -37,9 +37,9 @@ class HeavyVehiclesOnNarrowRoadsView(APIView):
         serializer = CarSerializer(heavy_cars, many=True)
         return Response(serializer.data)
     
+
 class TollCalculationView(APIView):
     def get(self, request):
-
         car_id = request.query_params.get('car_id')
         start_date_str = request.query_params.get('start_date')
         end_date_str = request.query_params.get('end_date')
@@ -52,14 +52,14 @@ class TollCalculationView(APIView):
             start_date = parse_datetime(start_date_str + "T00:00:00Z")
             end_date = parse_datetime(end_date_str + "T23:59:59Z")
         except Car.DoesNotExist:
-            return Response({"error": "خودرو با این شناسه یافت نشد."}, status=404)
+            return Response({"error": f"خودرو با شناسه {car_id} یافت نشد."}, status=404)
         except (ValueError, TypeError):
             return Response({"error": "فرمت تاریخ نامعتبر است. از فرمت YYYY-MM-DD استفاده کنید."}, status=400)
 
         traffic_logs = TrafficLog.objects.filter(
             car=car,
             timestamp__range=(start_date, end_date)
-        ).order_by('timestamp')
+        ).select_related('road').order_by('timestamp')
 
         toll_stations = TollStation.objects.all()
 
@@ -67,9 +67,11 @@ class TollCalculationView(APIView):
         passed_stations = {} 
 
         for log in traffic_logs:
-            match = re.search(r'POINT \((\S+) (\S+)\)', log.road.geom)
+            match = re.search(r'(\d+\.\d+)\s(\d+\.\d+)', log.road.geom)
+            
             if not match:
                 continue
+            
             log_lon, log_lat = map(float, match.groups())
             
             for station in toll_stations:
@@ -80,8 +82,13 @@ class TollCalculationView(APIView):
                     
                     if not last_pass_time or (log.timestamp - last_pass_time) > timedelta(hours=1):
                         total_toll += station.toll_per_cross
+                        
+                        if car.car_type == Car.CarType.HEAVY and car.loadable_weight:
+                            weight_toll = car.loadable_weight * 300
+                            total_toll += weight_toll
+                        
                         passed_stations[station.id] = log.timestamp
-                        break
+                        break 
 
         response_data = {
             'owner_name': car.owner.name,
