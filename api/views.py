@@ -1,7 +1,7 @@
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from .models import Owner,Car,TrafficLog,TollStation
-from .serializers import CarSerializer,OwnerSerializer
+from .serializers import CarSerializer,OwnerSerializer,TollStationSerializer
 from .utils import haversine
 import re
 from datetime import  timedelta
@@ -216,3 +216,7 @@ class OwnersByViolationView(APIView):
             })
 
         return Response(response_data)
+    
+class TollStationListView(generics.ListAPIView):
+    queryset = TollStation.objects.all()
+    serializer_class = TollStationSerializer

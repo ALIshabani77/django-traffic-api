@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import Car, Owner
+from .models import Car, Owner, TollStation
 
 class OwnerSerializer(serializers.ModelSerializer):
     class Meta:
@@ -23,3 +23,8 @@ class CarSerializer(serializers.ModelSerializer):
         extra_kwargs = {
             'owner': {'write_only': True}
         }
+
+class TollStationSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = TollStation
+        fields = ['id', 'name', 'toll_per_cross', 'location_lat', 'location_lon']
